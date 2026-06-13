@@ -73,9 +73,9 @@ TOP_K = 5
 
 TRIM_RATIO = 0.15
 
-BLUR_THRESHOLD = 45.0
+BLUR_THRESHOLD = 20.0
 
-DARK_THRESHOLD = 18
+DARK_THRESHOLD = 10
 
 TOP_FRAME_PERCENT = 0.3
 
@@ -117,9 +117,11 @@ def get_model():
 
     if _model is None:
 
-        print("🧠 Loading YOLO model...")
+        print("\n🧠 Loading YOLO segmentation model...")
 
         _model = YOLO(YOLO_MODEL)
+
+        print(f"✅ YOLO loaded on {DEVICE}")
 
     return _model
 
@@ -136,22 +138,32 @@ def extract_foreground(frame):
 
         conf=CONF_THRESHOLD,
 
-        retina_masks=True,
-
         verbose=False,
+
+        retina_masks=True,
 
         device=DEVICE
     )
 
     result = results[0]
 
-    if result.masks is None:
+    if result.masks is None or result.boxes is None:
 
         return frame
 
     masks = result.masks.data.cpu().numpy()
+    classes = result.boxes.cls.cpu().numpy()
 
     if len(masks) == 0:
+
+        return frame
+
+    # Lọc chỉ lấy các loài động vật trong dataset:
+    # 14: bird (duck), 15: cat, 16: dog, 17: horse, 20: elephant
+    allowed_classes = {14, 15, 16, 17, 20}
+    valid_masks = [m for m, cls_id in zip(masks, classes) if int(cls_id) in allowed_classes]
+
+    if len(valid_masks) == 0:
 
         return frame
 
@@ -160,7 +172,8 @@ def extract_foreground(frame):
         dtype=np.uint8
     )
 
-    for mask in masks:
+    # merge các masks hợp lệ
+    for mask in valid_masks:
 
         mask = cv2.resize(
             mask,
@@ -180,6 +193,7 @@ def extract_foreground(frame):
         final_mask * 255
     ).astype(np.uint8)
 
+    # morphology cleanup
     kernel = cv2.getStructuringElement(
         cv2.MORPH_ELLIPSE,
         (5, 5)
@@ -191,6 +205,13 @@ def extract_foreground(frame):
         kernel
     )
 
+    final_mask = cv2.morphologyEx(
+        final_mask,
+        cv2.MORPH_OPEN,
+        kernel
+    )
+
+    # foreground extraction
     foreground = cv2.bitwise_and(
         frame,
         frame,
@@ -313,7 +334,7 @@ def brightness(gray):
 
 def extract_hsv_histogram(
         image,
-        bins=(8, 4, 4)):
+        bins=(6, 4, 4)):
 
     hsv = cv2.cvtColor(
         image,
