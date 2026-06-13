@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8">
+  <title>Video Analytics System</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .custom-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 10px;
+    }
+
+    .loading-spinner {
+      display: none;
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #3b82f6;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      animation: spin 1s linear infinite;
+    }
+
+    @keyframes spin {
+      0% {
+        transform: rotate(0deg);
+      }
+
+      100% {
+        transform: rotate(360deg);
+      }
+    }
+
+    .drag-active {
+      border-color: #3b82f6 !important;
+      background-color: #eff6ff !important;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 min-h-screen p-4 md:p-8">
+
+  <div class="max-w-[1500px] mx-auto">
+    <header class="mb-8 flex justify-between items-center">
+      <h1 class="text-3xl font-black text-slate-800 tracking-tight">VIDEO <span class="text-blue-600">ANALYTICS</span>
+      </h1>
+      <button onclick="location.reload()"
+        class="text-sm bg-white border px-4 py-2 rounded-lg hover:bg-slate-50 transition-all shadow-sm">
+        <i class="fas fa-sync-alt mr-2"></i>Làm mới
+      </button>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 mb-10">
+      <div class="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
+        <h3 class="font-bold mb-4 flex items-center gap-2"><i class="fas fa-upload text-blue-500"></i> Video Input</h3>
+
+        <div id="dropZone"
+          class="border-2 border-dashed border-slate-200 rounded-2xl p-4 bg-slate-50 text-center relative overflow-hidden group">
+          <input type="file" id="vInput" accept="video/*" class="hidden">
+
+          <label for="vInput" id="vLabel" class="cursor-pointer block py-10 transition-all hover:scale-105">
+            <i class="fas fa-plus-circle text-4xl text-slate-300"></i>
+            <p class="text-xs text-slate-400 mt-2 font-medium">Chọn video truy vấn</p>
+          </label>
+
+          <div id="vPreview" class="hidden relative">
+            <video id="vSrc" class="w-full rounded-lg bg-black aspect-video shadow-inner" controls></video>
+            <button onclick="resetVideoInput(event)"
+              class="absolute -top-1 -right-1 bg-red-500 text-white w-7 h-7 rounded-full shadow-lg hover:bg-red-600 transition-all flex items-center justify-center border-2 border-white">
+              <i class="fas fa-times text-xs"></i>
+            </button>
+            <p id="selectedName" class="text-[10px] text-slate-400 mt-2 truncate italic"></p>
+          </div>
+        </div>
+
+        <button onclick="doSearch()" id="sBtn"
+          class="w-full mt-6 py-4 bg-blue-600 text-white rounded-xl font-bold shadow-lg shadow-blue-100 hover:bg-blue-700 transition-all flex justify-center items-center gap-3">
+          <span id="btnText">PHÂN TÍCH</span>
+          <div id="spinner" class="loading-spinner"></div>
+        </button>
+      </div>
+
+      <div class="lg:col-span-3 bg-white p-6 rounded-3xl shadow-sm border border-slate-200 overflow-hidden">
+        <h3 class="font-bold mb-4 flex items-center gap-2"><i class="fas fa-poll-h text-blue-500"></i> Kết quả phân tích
+          đặc trưng</h3>
+        <div id="resGrid" class="flex gap-6 overflow-x-auto pb-4 custom-scroll min-h-[450px]">
+          <div
+            class="flex-1 flex items-center justify-center text-slate-300 italic border-2 border-dashed border-slate-50 rounded-2xl">
+            Dữ liệu phân tích sẽ hiển thị tại đây</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const input = document.getElementById('vInput');
+    const vLabel = document.getElementById('vLabel');
+    const vPreview = document.getElementById('vPreview');
+    const vSrc = document.getElementById('vSrc');
+    const selectedName = document.getElementById('selectedName');
+    const dropZone = document.getElementById('dropZone');
+
+    // Drag and Drop Event Handlers
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropZone.classList.add('drag-active');
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('drag-active');
+      }, false);
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      const files = dt.files;
+      if (files && files.length > 0) {
+        input.files = files;
+        handleFileSelection(files[0]);
+      }
+    });
+
+    input.onchange = (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        handleFileSelection(file);
+      }
+    };
+
+    function handleFileSelection(file) {
+      const fileURL = URL.createObjectURL(file);
+      vSrc.src = fileURL;
+      selectedName.innerText = file.name;
+      vLabel.classList.add('hidden');
+      vPreview.classList.remove('hidden');
+    }
+
+    // Hàm Reset quan trọng: Xóa trắng input để cho phép chọn lại
+    function resetVideoInput(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      input.value = ""; // Xóa giá trị trong file input
+      vSrc.src = ""; // Xóa nguồn video
+      vPreview.classList.add('hidden');
+      vLabel.classList.remove('hidden');
+      selectedName.innerText = "";
+    }
+
+    async function doSearch() {
+      if (!input.files[0]) {
+        alert("Vui lòng chọn video!");
+        return;
+      }
+      const btn = document.getElementById('sBtn');
+      const spinner = document.getElementById('spinner');
+      const btnText = document.getElementById('btnText');
+
+      btn.disabled = true; spinner.style.display = "block"; btnText.innerText = "ĐANG XỬ LÝ...";
+
+      const fd = new FormData();
+      fd.append('video', input.files[0]);
+
+      try {
+        const res = await fetch('/search', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        renderResults(data.results);
+      } catch (e) {
+        alert("Lỗi: " + e.message);
+      } finally {
+        btn.disabled = false; spinner.style.display = "none"; btnText.innerText = "PHÂN TÍCH";
+      }
+    }
+
+    // Khởi động
+    window.onload = () => {
+      console.log("Hệ thống đã sẵn sàng.");
+    };
+
+    function renderResults(videos) {
+      const grid = document.getElementById('resGrid');
+      grid.innerHTML = '';
+
+      videos.forEach((v, i) => {
+        grid.insertAdjacentHTML('beforeend', `
+                    <div class="min-w-[320px] bg-slate-50 border border-slate-200 rounded-3xl p-4 flex flex-col justify-between shadow-sm">
+                        <div>
+                            <div class="relative rounded-2xl overflow-hidden aspect-video bg-black mb-4">
+                                <video class="w-full h-full object-cover" src="${v.url}" onmouseover="this.play()" onmouseout="this.pause()" controls></video>
+                                <div class="absolute top-2 left-2 bg-blue-600 text-white text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-tighter">Rank #${i + 1}</div>
+                            </div>
+                            <h4 class="font-bold text-xs truncate text-slate-600 mb-3 px-1" title="${v.title}">${v.title}</h4>
+                        </div>
+                        <div class="px-1 pt-2 border-t border-slate-100">
+                            <div class="flex justify-between items-center mb-1.5">
+                                <span class="text-xs font-black text-blue-600">${(v.similarity * 100).toFixed(1)}% MATCH</span>
+                                <span class="text-[10px] text-slate-400 font-medium">${v.duration}</span>
+                            </div>
+                            <div class="w-full bg-slate-200/60 rounded-full h-1.5 overflow-hidden">
+                                <div class="bg-blue-600 h-full rounded-full" style="width: ${(v.similarity * 100)}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `);
+      });
+      grid.scrollTo({ left: 0, behavior: 'smooth' });
+    }
+  </script>
+</body>
+
+</html>

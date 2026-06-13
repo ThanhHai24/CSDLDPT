@@ -131,17 +131,20 @@ def get_dataset():
                 "id":
                     row["id"],
 
-                "title":
+                "filename":
                     raw_path,
 
-                "category":
-                    category,
-
                 "duration":
-                    f"{row.get('duration', 0):.1f}s",
+                    float(row.get("duration") or 0.0),
 
-                "resolution":
-                    f"{row.get('width',0)}x{row.get('height',0)}",
+                "width":
+                    int(row.get("width") or 0),
+
+                "height":
+                    int(row.get("height") or 0),
+
+                "topic":
+                    category,
 
                 "url":
                     f"/get-video/{category}/{raw_path}"
@@ -196,6 +199,24 @@ def handle_search():
             filepath,
             top_k=5
         )
+
+        # =================================================
+        # PIPELINE VISUALIZATION
+        # =================================================
+        from visualization import get_detailed_features, create_detailed_dashboard
+        
+        vis_filename = f"vis_{uuid.uuid4()}.png"
+        vis_path = os.path.join(app.config["UPLOAD_FOLDER"], vis_filename)
+        
+        try:
+            feat_data = get_detailed_features(filepath)
+            if feat_data is not None:
+                create_detailed_dashboard(feat_data, vis_path)
+            else:
+                vis_filename = None
+        except Exception as vis_err:
+            print(f"⚠️ Error generating visualization: {vis_err}")
+            vis_filename = None
 
         formatted = []
 
@@ -254,47 +275,16 @@ def handle_search():
                     ),
 
                 "duration":
-                    f"{video_info.get('duration',0):.1f}s",
-
-                # fake metrics cho radar chart
-                "metrics": {
-
-                    "Color":
-                        round(
-                            float(r["score"]) * 0.92,
-                            4
-                        ),
-
-                    "Texture":
-                        round(
-                            float(r["score"]) * 0.88,
-                            4
-                        ),
-
-                    "Motion":
-                        round(
-                            float(r["score"]) * 1.05,
-                            4
-                        ),
-
-                    "Edge":
-                        round(
-                            float(r["score"]) * 0.81,
-                            4
-                        ),
-
-                    "Shape":
-                        round(
-                            float(r["score"]) * 0.95,
-                            4
-                        )
-                }
+                    f"{video_info.get('duration',0):.1f}s"
             })
 
         cur.close()
         conn.close()
 
-        return jsonify(formatted)
+        return jsonify({
+            "results": formatted,
+            "vis_url": f"/get-vis/{vis_filename}" if vis_filename else "/detailed_viz_group14.png"
+        })
 
     except Exception as e:
 
@@ -322,6 +312,28 @@ def get_video(filename):
 
     return send_from_directory(
         VIDEO_DIR,
+        filename
+    )
+
+
+# =========================================================
+# VISUALIZATION STREAM
+# =========================================================
+
+@app.route("/detailed_viz_group14.png")
+def get_default_vis():
+
+    return send_from_directory(
+        BASE_DIR,
+        "detailed_viz_group14.png"
+    )
+
+
+@app.route("/get-vis/<filename>")
+def get_vis(filename):
+
+    return send_from_directory(
+        app.config["UPLOAD_FOLDER"],
         filename
     )
 
